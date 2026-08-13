@@ -4,183 +4,236 @@ const fs = require('fs');
 const path = require('path');
 const pino = require('pino');
 const aiService = require('./aiService');
+const { dbAsync } = require('../db/database');
 
-const CONFIG_PATH = path.join(__dirname, '../../config.json');
-const AUTH_DIR = path.join(__dirname, '../../auth_info_baileys');
+const BASE_AUTH_DIR = path.join(__dirname, '../../auth_info_baileys');
 
-class WhatsAppService {
+class MultiUserWhatsAppManager {
   constructor() {
-    this.sock = null;
+    this.userSockets = new Map(); // userId -> { sock, connectionState, qrCodeData, userJid, userName, logs: [] }
     this.io = null;
-    this.connectionState = 'disconnected'; // 'disconnected', 'connecting', 'qr', 'connected'
-    this.qrCodeData = null;
-    this.config = this.loadConfig();
-    this.userJid = null;
-    this.userName = null;
-    this.logs = [];
-  }
-
-  loadConfig() {
-    try {
-      if (fs.existsSync(CONFIG_PATH)) {
-        const raw = fs.readFileSync(CONFIG_PATH, 'utf-8');
-        return JSON.parse(raw);
-      }
-    } catch (err) {
-      console.error('Error loading config.json:', err.message);
-    }
-    return {
-      awayMode: true,
-      awayMessage: "Hello! Jaipal is currently not available right now. I am Jaipal's AI assistant. Please leave your message and he will get back to you soon!",
-      greetingMode: true,
-      greetingKeywords: ["hi", "hello", "hey", "hii", "hiii", "good morning", "good evening", "good afternoon", "namaste", "hlo", "hlw"],
-      greetingResponse: "Hello! 👋 Thanks for reaching out to Jaipal. How can I help you today?",
-      aiMode: true,
-      aiPersonaPrompt: "You are Jaipal's personal AI Assistant on WhatsApp. Reply politely and concisely on Jaipal's behalf.",
-      geminiApiKey: "",
-      replyGroups: false,
-      replyUnknownOnly: false
-    };
-  }
-
-  saveConfig(newConfig) {
-    this.config = { ...this.config, ...newConfig };
-    try {
-      fs.writeFileSync(CONFIG_PATH, JSON.stringify(this.config, null, 2), 'utf-8');
-      console.log('Configuration updated successfully.');
-      if (this.io) {
-        this.io.emit('config_updated', this.config);
-      }
-      return true;
-    } catch (err) {
-      console.error('Error saving config.json:', err.message);
-      return false;
-    }
   }
 
   setSocketIO(io) {
     this.io = io;
   }
 
-  addLog(logItem) {
+  async getUserConfig(userId) {
+    try {
+      const row = await dbAsync.get('SELECT * FROM user_configs WHERE userId = ?', [userId]);
+      if (row) {
+        return {
+          awayMode: !!row.awayMode,
+          awayMessage: row.awayMessage,
+          greetingMode: !!row.greetingMode,
+          greetingKeywords: (row.greetingKeywords || '').split(',').map(k => k.trim()),
+          greetingResponse: row.greetingResponse,
+          aiMode: !!row.aiMode,
+          aiPersonaPrompt: row.aiPersonaPrompt,
+          geminiApiKey: row.geminiApiKey || '',
+          replyGroups: !!row.replyGroups
+        };
+      }
+    } catch (err) {
+      console.error(`Error loading DB config for user ${userId}:`, err.message);
+    }
+
+    return {
+      awayMode: false,
+      awayMessage: 'Jaipal is currently not available right now. Please leave a message!',
+      greetingMode: false,
+      greetingKeywords: ['hi', 'hello', 'hey', 'hii', 'hiii', 'good morning'],
+      greetingResponse: 'Hello {name}',
+      aiMode: true,
+      aiPersonaPrompt: "You are Jaipal's personal AI Assistant on WhatsApp. CRITICAL RULE: Reply in the exact same language and dialect as the sender (English, Romanized Telugu 'ela unnav', Hinglish). Keep reply short (1-2 sentences).",
+      geminiApiKey: '',
+      replyGroups: false
+    };
+  }
+
+  async saveUserConfig(userId, newConfig) {
+    try {
+      const current = await this.getUserConfig(userId);
+      const merged = { ...current, ...newConfig };
+
+      const keywordsStr = Array.isArray(merged.greetingKeywords)
+        ? merged.greetingKeywords.join(',')
+        : (merged.greetingKeywords || '');
+
+      await dbAsync.run(
+        `INSERT INTO user_configs (userId, awayMode, awayMessage, greetingMode, greetingKeywords, greetingResponse, aiMode, aiPersonaPrompt, geminiApiKey, replyGroups)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(userId) DO UPDATE SET
+         awayMode=excluded.awayMode,
+         awayMessage=excluded.awayMessage,
+         greetingMode=excluded.greetingMode,
+         greetingKeywords=excluded.greetingKeywords,
+         greetingResponse=excluded.greetingResponse,
+         aiMode=excluded.aiMode,
+         aiPersonaPrompt=excluded.aiPersonaPrompt,
+         geminiApiKey=excluded.geminiApiKey,
+         replyGroups=excluded.replyGroups`,
+        [
+          userId,
+          merged.awayMode ? 1 : 0,
+          merged.awayMessage,
+          merged.greetingMode ? 1 : 0,
+          keywordsStr,
+          merged.greetingResponse,
+          merged.aiMode ? 1 : 0,
+          merged.aiPersonaPrompt,
+          merged.geminiApiKey,
+          merged.replyGroups ? 1 : 0
+        ]
+      );
+
+      // Notify user's socket room
+      if (this.io) {
+        this.io.to(`user_${userId}`).emit('config_updated', merged);
+      }
+      return true;
+    } catch (err) {
+      console.error(`Error saving DB config for user ${userId}:`, err.message);
+      return false;
+    }
+  }
+
+  getUserSession(userId) {
+    if (!this.userSockets.has(userId)) {
+      this.userSockets.set(userId, {
+        sock: null,
+        connectionState: 'disconnected',
+        qrCodeData: null,
+        userJid: null,
+        userName: null,
+        logs: []
+      });
+    }
+    return this.userSockets.get(userId);
+  }
+
+  addLog(userId, logItem) {
+    const session = this.getUserSession(userId);
     const entry = {
       id: Date.now() + Math.random().toString(36).substring(2, 5),
       timestamp: new Date().toLocaleTimeString(),
       ...logItem
     };
-    this.logs.unshift(entry);
-    if (this.logs.length > 100) this.logs.pop(); // keep last 100 logs
+    session.logs.unshift(entry);
+    if (session.logs.length > 100) session.logs.pop();
+
     if (this.io) {
-      this.io.emit('new_log', entry);
+      this.io.to(`user_${userId}`).emit('new_log', entry);
     }
   }
 
-  updateState(state, extra = {}) {
-    this.connectionState = state;
-    if (extra.qr) this.qrCodeData = extra.qr;
-    if (state === 'connected') this.qrCodeData = null;
+  updateState(userId, state, extra = {}) {
+    const session = this.getUserSession(userId);
+    session.connectionState = state;
+    if (extra.qr) session.qrCodeData = extra.qr;
+    if (state === 'connected') session.qrCodeData = null;
+
     if (this.io) {
-      this.io.emit('status_change', {
-        state: this.connectionState,
-        qr: this.qrCodeData,
-        userJid: this.userJid,
-        userName: this.userName,
+      this.io.to(`user_${userId}`).emit('status_change', {
+        state: session.connectionState,
+        qr: session.qrCodeData,
+        userJid: session.userJid,
+        userName: session.userName,
         ...extra
       });
     }
   }
 
-  async startWhatsApp() {
-    this.updateState('connecting');
+  async startUserWhatsApp(userId) {
+    const session = this.getUserSession(userId);
+    this.updateState(userId, 'connecting');
+
+    const userAuthDir = path.join(BASE_AUTH_DIR, `user_${userId}`);
+    if (!fs.existsSync(userAuthDir)) {
+      fs.mkdirSync(userAuthDir, { recursive: true });
+    }
 
     try {
-      const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+      const { state, saveCreds } = await useMultiFileAuthState(userAuthDir);
       const { version } = await fetchLatestBaileysVersion();
 
-      this.sock = makeWASocket({
+      session.sock = makeWASocket({
         version,
         auth: state,
         logger: pino({ level: 'silent' }),
-        browser: ['Jaipal AI Bot', 'Chrome', '1.0.0']
+        browser: ['WhatsApp AI SaaS', 'Chrome', '2.0.0']
       });
 
-      this.sock.ev.on('creds.update', saveCreds);
+      session.sock.ev.on('creds.update', saveCreds);
 
-      this.sock.ev.on('connection.update', async (update) => {
+      session.sock.ev.on('connection.update', async (update) => {
         const { connection, lastDisconnect, qr } = update;
 
         if (qr) {
           try {
             const qrDataUrl = await QRCode.toDataURL(qr);
-            this.updateState('qr', { qr: qrDataUrl });
-            console.log('New WhatsApp QR code generated. Scan via Web Dashboard or Terminal.');
+            this.updateState(userId, 'qr', { qr: qrDataUrl });
+            console.log(`User ${userId}: New WhatsApp QR code generated.`);
           } catch (err) {
-            console.error('Error generating QR data URL:', err);
+            console.error(`User ${userId}: QR Error`, err);
           }
         }
 
         if (connection === 'close') {
           const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
           const reason = lastDisconnect?.error?.output?.payload?.message || 'Disconnected';
-          console.log(`WhatsApp connection closed due to: ${reason}. Reconnecting: ${shouldReconnect}`);
-          this.updateState('disconnected', { reason });
+          console.log(`User ${userId} connection closed: ${reason}. Reconnecting: ${shouldReconnect}`);
+          this.updateState(userId, 'disconnected', { reason });
 
           if (shouldReconnect) {
-            setTimeout(() => this.startWhatsApp(), 3000);
+            setTimeout(() => this.startUserWhatsApp(userId), 3000);
           } else {
-            console.log('Session logged out. Clean auth folder to rescan.');
-            if (fs.existsSync(AUTH_DIR)) {
-              fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+            console.log(`User ${userId} logged out. Resetting session.`);
+            if (fs.existsSync(userAuthDir)) {
+              fs.rmSync(userAuthDir, { recursive: true, force: true });
             }
-            setTimeout(() => this.startWhatsApp(), 3000);
+            setTimeout(() => this.startUserWhatsApp(userId), 3000);
           }
         } else if (connection === 'open') {
-          this.userJid = this.sock.user?.id || 'Jaipal WhatsApp';
-          this.userName = this.sock.user?.name || 'Jaipal';
-          console.log(`WhatsApp connected successfully as: ${this.userName} (${this.userJid})`);
-          this.updateState('connected');
-          this.addLog({
+          session.userJid = session.sock.user?.id || 'WhatsApp User';
+          session.userName = session.sock.user?.name || `User #${userId}`;
+          console.log(`User ${userId} WhatsApp connected as: ${session.userName} (${session.userJid})`);
+          this.updateState(userId, 'connected');
+          this.addLog(userId, {
             type: 'system',
-            text: `WhatsApp connected successfully as ${this.userName}`
+            text: `WhatsApp connected successfully as ${session.userName}`
           });
         }
       });
 
-      this.sock.ev.on('messages.upsert', async ({ messages, type }) => {
+      session.sock.ev.on('messages.upsert', async ({ messages, type }) => {
         if (type !== 'notify') return;
 
         for (const msg of messages) {
-          await this.handleIncomingMessage(msg);
+          await this.handleIncomingMessage(userId, msg);
         }
       });
 
     } catch (err) {
-      console.error('Fatal error starting WhatsApp Baileys socket:', err);
-      this.updateState('disconnected', { error: err.message });
-      setTimeout(() => this.startWhatsApp(), 5000);
+      console.error(`User ${userId} Baileys error:`, err);
+      this.updateState(userId, 'disconnected', { error: err.message });
+      setTimeout(() => this.startUserWhatsApp(userId), 5000);
     }
   }
 
-  async handleIncomingMessage(msg) {
-    // Check if master bot switch is disabled
-    if (this.config.masterEnabled === false) {
-      return;
-    }
-
-    // Ignore self-sent messages
+  async handleIncomingMessage(userId, msg) {
     if (!msg.message || msg.key.fromMe) return;
 
     const fromJid = msg.key.remoteJid || '';
-    
+
     // Ignore newsletters and broadcasts
     if (fromJid.endsWith('@newsletter') || fromJid.endsWith('@broadcast') || fromJid === 'status@broadcast') return;
 
+    const config = await this.getUserConfig(userId);
+
     const isGroup = fromJid.endsWith('@g.us');
+    if (isGroup && !config.replyGroups) return;
 
-    // Skip groups if disabled in config
-    if (isGroup && !this.config.replyGroups) return;
-
-    // Extract text content from message
     const messageContent = 
       msg.message.conversation ||
       msg.message.extendedTextMessage?.text ||
@@ -194,14 +247,13 @@ class WhatsAppService {
     const cleanText = messageContent.trim();
     const lowerText = cleanText.toLowerCase();
 
-    // Extract sender name if available
     let senderDisplayName = '';
     if (msg.pushName && typeof msg.pushName === 'string' && msg.pushName.trim() && !/^\d+$/.test(msg.pushName.trim())) {
       senderDisplayName = msg.pushName.trim();
     }
 
-    console.log(`[Incoming Message] From ${pushName} (${fromJid}): "${cleanText}"`);
-    this.addLog({
+    console.log(`[User ${userId} Message] From ${pushName} (${fromJid}): "${cleanText}"`);
+    this.addLog(userId, {
       type: 'incoming',
       sender: pushName,
       jid: fromJid,
@@ -211,14 +263,14 @@ class WhatsAppService {
     let autoReplyText = null;
     let replySource = '';
 
-    // Rule 1: Check Greeting Keywords (hi, hello, hey, etc.)
-    const isGreeting = this.config.greetingKeywords && this.config.greetingKeywords.some(keyword => {
+    // Rule 1: Greeting Keywords
+    const isGreeting = config.greetingKeywords && config.greetingKeywords.some(keyword => {
       const kw = keyword.toLowerCase().trim();
       return lowerText === kw || lowerText.startsWith(kw + ' ') || lowerText.startsWith(kw + '!') || lowerText.startsWith(kw + ',');
     });
 
-    if (this.config.greetingMode && isGreeting) {
-      let template = (this.config.greetingResponse && this.config.greetingResponse.trim()) || "Hello {name}";
+    if (config.greetingMode && isGreeting) {
+      let template = (config.greetingResponse && config.greetingResponse.trim()) || "Hello {name}";
       if (senderDisplayName) {
         autoReplyText = template.includes('{name}')
           ? template.replace(/\{name\}/g, senderDisplayName)
@@ -229,22 +281,22 @@ class WhatsAppService {
       }
       replySource = 'Greeting Response';
     } 
-    // Rule 2: Try Gemini AI Auto-Reply if enabled
-    else if (this.config.aiMode) {
+    // Rule 2: Gemini AI Auto-Reply
+    else if (config.aiMode) {
       try {
-        const aiReply = await aiService.generateReply(cleanText, senderDisplayName || pushName, this.config);
+        const aiReply = await aiService.generateReply(cleanText, senderDisplayName || pushName, config);
         if (aiReply) {
           autoReplyText = aiReply;
           replySource = 'Gemini AI Assistant';
         }
       } catch (aiErr) {
-        console.error('Error generating AI reply:', aiErr.message);
+        console.error(`User ${userId} AI error:`, aiErr.message);
       }
     }
 
-    // Rule 3: Away Mode fallback if no greeting/AI reply generated
-    if (!autoReplyText && this.config.awayMode) {
-      let awayTemplate = this.config.awayMessage || "Hello! Jaipal is currently not available right now. Please leave your message!";
+    // Rule 3: Away Mode fallback
+    if (!autoReplyText && config.awayMode) {
+      let awayTemplate = config.awayMessage || "Jaipal is currently not available right now. Please leave a message!";
       if (senderDisplayName && awayTemplate.includes('{name}')) {
         autoReplyText = awayTemplate.replace(/\{name\}/g, senderDisplayName);
       } else {
@@ -253,42 +305,62 @@ class WhatsAppService {
       replySource = 'Away Mode Notice';
     }
 
-    // Send Auto-Reply back on WhatsApp
+    // Send Auto-Reply back
     if (autoReplyText) {
       try {
-        // Small delay to feel realistic & natural
         await new Promise(r => setTimeout(r, 1000));
+        const session = this.getUserSession(userId);
+        if (session.sock) {
+          await session.sock.sendMessage(fromJid, { text: autoReplyText }, { quoted: msg });
+          console.log(`[User ${userId} Auto-Reply (${replySource})] To ${pushName}: "${autoReplyText}"`);
 
-        await this.sock.sendMessage(fromJid, { text: autoReplyText }, { quoted: msg });
-        console.log(`[Auto-Reply Sent (${replySource})] To ${pushName}: "${autoReplyText}"`);
-
-        this.addLog({
-          type: 'outgoing',
-          recipient: pushName,
-          jid: fromJid,
-          text: autoReplyText,
-          source: replySource
-        });
+          this.addLog(userId, {
+            type: 'outgoing',
+            recipient: pushName,
+            jid: fromJid,
+            text: autoReplyText,
+            source: replySource
+          });
+        }
       } catch (sendErr) {
-        console.error('Failed to send auto-reply message on WhatsApp:', sendErr.message);
+        console.error(`User ${userId} send error:`, sendErr.message);
       }
     }
   }
 
-  async logout() {
+  async logoutUser(userId) {
+    const session = this.getUserSession(userId);
     try {
-      if (this.sock) {
-        await this.sock.logout();
+      if (session.sock) {
+        await session.sock.logout();
       }
     } catch (err) {
-      console.error('Error logging out WhatsApp:', err.message);
+      console.error(`User ${userId} logout error:`, err.message);
     }
-    if (fs.existsSync(AUTH_DIR)) {
-      fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+    const userAuthDir = path.join(BASE_AUTH_DIR, `user_${userId}`);
+    if (fs.existsSync(userAuthDir)) {
+      fs.rmSync(userAuthDir, { recursive: true, force: true });
     }
-    this.updateState('disconnected');
-    setTimeout(() => this.startWhatsApp(), 2000);
+    this.updateState(userId, 'disconnected');
+    setTimeout(() => this.startUserWhatsApp(userId), 2000);
+  }
+
+  async restartUserWhatsApp(userId) {
+    const session = this.getUserSession(userId);
+    try {
+      if (session.sock) {
+        session.sock.ev.removeAllListeners();
+        session.sock.end(new Error('Manual QR Refresh'));
+      }
+    } catch (e) {}
+    session.sock = null;
+    const userAuthDir = path.join(BASE_AUTH_DIR, `user_${userId}`);
+    if (fs.existsSync(userAuthDir)) {
+      fs.rmSync(userAuthDir, { recursive: true, force: true });
+    }
+    this.updateState(userId, 'disconnected');
+    setTimeout(() => this.startUserWhatsApp(userId), 1000);
   }
 }
 
-module.exports = new WhatsAppService();
+module.exports = new MultiUserWhatsAppManager();

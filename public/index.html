@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Jaipal's WhatsApp AI Assistant & Auto-Reply</title>
+  <title>WhatsApp AI Chatbot Platform - SaaS</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -12,6 +12,7 @@
 </head>
 <body>
   <div class="app-container">
+
     <!-- Header -->
     <header class="app-header">
       <div class="header-brand">
@@ -21,24 +22,90 @@
           </svg>
         </div>
         <div>
-          <h1>Jaipal's WhatsApp AI Assistant</h1>
-          <p class="subtitle">Automated WhatsApp Auto-Reply & Gemini AI Smart Responder</p>
+          <h1>WhatsApp AI Chatbot Platform</h1>
+          <p class="subtitle">Personal WhatsApp AI Automation & Multilingual Assistant</p>
         </div>
       </div>
       
-      <div class="header-status">
-        <div id="status-badge" class="badge status-disconnected">
-          <span class="status-dot"></span>
-          <span id="status-text">Disconnected</span>
+      <div class="header-right">
+        <!-- Logged Out Controls -->
+        <div id="auth-buttons" class="auth-btn-group">
+          <button type="button" id="btn-show-login" class="btn btn-outline">Sign In</button>
+          <button type="button" id="btn-show-register" class="btn btn-primary">Create Account</button>
         </div>
-        <button id="btn-logout" class="btn btn-outline" style="display: none;">
-          Disconnect WhatsApp
-        </button>
+
+        <!-- Logged In Controls -->
+        <div id="user-controls" class="user-control-group" style="display: none;">
+          <div id="status-badge" class="badge status-disconnected">
+            <span class="status-dot"></span>
+            <span id="status-text">Disconnected</span>
+          </div>
+          <div class="user-profile-badge">
+            <span id="account-name">User</span>
+            <button type="button" id="btn-logout-account" class="btn btn-sm btn-outline">Log Out</button>
+          </div>
+        </div>
       </div>
     </header>
 
-    <!-- Main Grid -->
-    <main class="dashboard-grid">
+    <!-- VIEW 1: LANDING / AUTH VIEW (Shown when logged out) -->
+    <section id="view-auth" class="auth-view">
+      <div class="hero-box">
+        <h2>Automate Your WhatsApp with Gemini AI</h2>
+        <p>Create your own smart WhatsApp AI Chatbot in 30 seconds. Scan your QR code, add your Gemini API key, and let AI answer messages in English, Romanized Telugu (Tanglish), and Hinglish!</p>
+        <div class="hero-actions">
+          <button type="button" id="hero-btn-register" class="btn btn-lg btn-primary">Get Started Now — Free</button>
+        </div>
+      </div>
+
+      <!-- Auth Form Container -->
+      <div id="auth-form-card" class="card auth-card">
+        <!-- Form Tabs -->
+        <div class="auth-tabs">
+          <button type="button" id="tab-login" class="tab-btn active">Sign In</button>
+          <button type="button" id="tab-register" class="tab-btn">Create Account</button>
+        </div>
+
+        <!-- Login Form -->
+        <form id="form-login" class="auth-form">
+          <div class="input-group">
+            <label for="login-email">Email Address:</label>
+            <input type="email" id="login-email" required placeholder="you@example.com">
+          </div>
+          <div class="input-group">
+            <label for="login-password">Password:</label>
+            <input type="password" id="login-password" required placeholder="••••••••">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Sign In to Dashboard</button>
+          <p id="login-error" class="error-msg"></p>
+        </form>
+
+        <!-- Register Form -->
+        <form id="form-register" class="auth-form" style="display: none;">
+          <div class="input-group">
+            <label for="reg-name">Full Name:</label>
+            <input type="text" id="reg-name" required placeholder="Your Name">
+          </div>
+          <div class="input-group">
+            <label for="reg-email">Email Address:</label>
+            <input type="email" id="reg-email" required placeholder="you@example.com">
+          </div>
+          <div class="input-group">
+            <label for="reg-password">Password:</label>
+            <input type="password" id="reg-password" required placeholder="••••••••">
+          </div>
+          <div class="input-group">
+            <label for="reg-gemini-key">Google Gemini API Key (Optional):</label>
+            <input type="password" id="reg-gemini-key" placeholder="Enter API key or set later in dashboard">
+          </div>
+          <button type="submit" class="btn btn-primary btn-block">Create Account & Launch Bot</button>
+          <p id="reg-error" class="error-msg"></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- VIEW 2: LOGGED IN DASHBOARD (Shown when logged in) -->
+    <main id="view-dashboard" class="dashboard-grid" style="display: none;">
       
       <!-- Left Column: WhatsApp QR & Connection -->
       <section class="card qr-card">
@@ -51,30 +118,20 @@
             <div id="qr-spinner" class="spinner"></div>
             <img id="qr-image" src="" alt="WhatsApp Web QR Code" style="display: none;">
             <p id="qr-instruction">Connecting to WhatsApp... Please wait.</p>
+            <button type="button" id="btn-refresh-qr" class="btn btn-sm btn-outline" style="margin-top: 8px;">🔄 Refresh New QR Code</button>
           </div>
 
           <div id="connected-info" class="user-info-box" style="display: none;">
-            <div class="avatar">J</div>
+            <div class="avatar" id="connected-avatar">W</div>
             <div class="user-details">
-              <h3 id="user-display-name">Jaipal</h3>
+              <h3 id="user-display-name">WhatsApp Account</h3>
               <p id="user-display-jid">Connected & Active</p>
             </div>
             <div class="live-pulse">
               <span class="pulse-ring"></span>
-              Auto-Reply Active
+              Auto-Reply Engine Active
             </div>
-          </div>
-
-          <div class="backend-url-box" style="margin-top: 20px; width: 100%; text-align: left;">
-            <label for="input-backend-url" style="font-size: 0.75rem; color: #9ca3af; display: block; margin-bottom: 6px;">🔗 WhatsApp Server URL (for Netlify):</label>
-            <div style="display: flex; gap: 6px;">
-              <input type="text" id="input-backend-url" placeholder="http://localhost:3000" style="flex: 1; padding: 8px 10px; font-size: 0.8rem; background: rgba(15,23,42,0.8); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; outline: none;">
-              <button id="btn-save-backend-url" class="btn btn-primary" style="padding: 8px 12px; font-size: 0.8rem;">Connect</button>
-            </div>
-          </div>
-
-          <div style="margin-top: 14px; text-align: center;">
-            <button id="btn-reset-session" class="btn btn-outline" style="padding: 6px 14px; font-size: 0.78rem;">🔄 Reset Session & Get New QR Code</button>
+            <button type="button" id="btn-logout-wa" class="btn btn-sm btn-outline" style="margin-top: 12px;">Disconnect WhatsApp</button>
           </div>
         </div>
       </section>
@@ -87,24 +144,10 @@
         </div>
         <div class="card-body">
           
-          <!-- Master Switch -->
-          <div class="toggle-group master-toggle">
-            <div class="toggle-info">
-              <h3>🔴 Master Auto-Reply Switch</h3>
-              <p>Master ON/OFF switch. When OFF, all auto-replies are completely disabled.</p>
-            </div>
-            <label class="switch">
-              <input type="checkbox" id="toggle-master">
-              <span class="slider round"></span>
-            </label>
-          </div>
-
-          <hr class="divider">
-
           <!-- Mode 1: Away / Not Available Mode -->
           <div class="toggle-group">
             <div class="toggle-info">
-              <h3>"Jaipal Not Available" Away Mode</h3>
+              <h3>"Not Available" Away Mode</h3>
               <p>Automatically reply when you are unavailable or away from WhatsApp.</p>
             </div>
             <label class="switch">
@@ -115,7 +158,7 @@
 
           <div class="input-group">
             <label for="input-away-msg">Away Message Text:</label>
-            <textarea id="input-away-msg" rows="3" placeholder="Hello! Jaipal is currently not available right now..."></textarea>
+            <textarea id="input-away-msg" rows="2" placeholder="Currently not available right now. Please leave a message!"></textarea>
           </div>
 
           <hr class="divider">
@@ -134,7 +177,7 @@
 
           <div class="input-group">
             <label for="input-greeting-msg">Greeting Reply Text (Use <code>{name}</code> for contact name):</label>
-            <input type="text" id="input-greeting-msg" placeholder="Hello {name}! 👋 Thanks for reaching out to Jaipal. How can I help you today?">
+            <input type="text" id="input-greeting-msg" placeholder="Hello {name}">
           </div>
 
           <hr class="divider">
@@ -143,7 +186,7 @@
           <div class="toggle-group">
             <div class="toggle-info">
               <h3>Google Gemini AI Auto-Reply</h3>
-              <p>Use Gemini AI to answer questions smartly on Jaipal's behalf.</p>
+              <p>Use Gemini AI to answer questions in sender's language (English, Tanglish, Hinglish).</p>
             </div>
             <label class="switch">
               <input type="checkbox" id="toggle-ai">
@@ -152,13 +195,13 @@
           </div>
 
           <div class="input-group">
-            <label for="input-gemini-key">Gemini API Key:</label>
-            <input type="password" id="input-gemini-key" placeholder="Enter Google Gemini API key (optional if set in .env)">
+            <label for="input-gemini-key">Your Gemini API Key:</label>
+            <input type="password" id="input-gemini-key" placeholder="Enter your Google Gemini API key">
           </div>
 
           <div class="input-group">
             <label for="input-persona-prompt">AI Bot Persona / System Prompt:</label>
-            <textarea id="input-persona-prompt" rows="3" placeholder="You are Jaipal's personal AI Assistant on WhatsApp..."></textarea>
+            <textarea id="input-persona-prompt" rows="3" placeholder="You are my personal AI Assistant on WhatsApp..."></textarea>
           </div>
 
           <!-- Group messages toggle -->
@@ -173,7 +216,7 @@
           </div>
 
           <div class="action-footer">
-            <button id="btn-save-config" class="btn btn-primary">Save Settings & Update Bot</button>
+            <button type="button" id="btn-save-config" class="btn btn-primary">Save Settings & Update Bot</button>
             <span id="save-status" class="toast-msg"></span>
           </div>
 
@@ -183,7 +226,7 @@
       <!-- Right Column: Live WhatsApp Log Stream -->
       <section class="card logs-card">
         <div class="card-header">
-          <h2>Live WhatsApp Activity Log</h2>
+          <h2>Your Live Activity Log</h2>
           <span class="card-icon">💬</span>
         </div>
         <div class="card-body">
@@ -196,7 +239,7 @@
     </main>
 
     <footer class="app-footer">
-      <p>Jaipal WhatsApp AI Chatbot &bull; Built with Baileys WebSocket & Google Gemini AI</p>
+      <p>WhatsApp AI SaaS Platform &bull; Powered by Baileys WebSocket & Google Gemini AI</p>
     </footer>
   </div>
 

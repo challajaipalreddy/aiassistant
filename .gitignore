@@ -1,5 +1,5 @@
 node_modules/
 auth_info_baileys/
+saas_data.sqlite
 .env
 *.log
-.DS_Store

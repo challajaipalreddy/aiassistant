@@ -1,23 +1,26 @@
 {
-  "name": "whatsapp-ai-chatbot",
-  "version": "1.0.0",
-  "description": "WhatsApp AI Auto-Reply Chatbot & Dashboard for Jaipal",
+  "name": "whatsapp-ai-saas",
+  "version": "2.0.0",
+  "description": "Multi-Tenant WhatsApp AI Auto-Reply Chatbot SaaS Platform",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js"
   },
-  "keywords": ["whatsapp", "ai", "bot", "gemini", "auto-reply"],
+  "keywords": ["whatsapp", "ai", "saas", "multi-tenant", "gemini", "auto-reply"],
   "author": "Antigravity",
   "license": "ISC",
   "dependencies": {
     "@google/generative-ai": "^0.21.0",
     "@whiskeysockets/baileys": "^6.7.12",
+    "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
     "pino": "^9.0.0",
     "qrcode": "^1.5.3",
-    "socket.io": "^4.7.5"
+    "socket.io": "^4.7.5",
+    "sqlite3": "^5.1.7"
   }
 }
