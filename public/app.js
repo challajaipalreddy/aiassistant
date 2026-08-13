@@ -189,16 +189,28 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Logout Handler
-  btnLogout.addEventListener('click', async () => {
-    if (confirm('Are you sure you want to disconnect WhatsApp? You will need to scan the QR code again.')) {
+  const btnResetSession = document.getElementById('btn-reset-session');
+
+  // Reset Session & Get New QR Code Handler
+  async function resetSession() {
+    if (confirm('Reset current session and generate a new QR code? You will need to scan it with WhatsApp.')) {
       try {
+        qrContainer.style.display = 'flex';
+        connectedInfo.style.display = 'none';
+        qrImage.style.display = 'none';
+        qrSpinner.style.display = 'block';
+        qrInstruction.textContent = 'Generating new QR code... Please wait.';
+
         await fetch(`${backendUrl}/api/logout`, { method: 'POST' });
       } catch (err) {
-        console.error('Logout error:', err);
+        console.error('Reset session error:', err);
       }
     }
-  });
+  }
+
+  // Logout Handler
+  btnLogout.addEventListener('click', resetSession);
+  if (btnResetSession) btnResetSession.addEventListener('click', resetSession);
 
   // Live Log Feed Stream
   function addLogToFeed(log) {
