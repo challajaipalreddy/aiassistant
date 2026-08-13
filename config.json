@@ -1,0 +1,15 @@
+{
+  "masterEnabled": false,
+  "awayMode": false,
+  "awayMessage": "Jaipal is currently not available right now.",
+  "greetingMode": false,
+  "greetingKeywords": [
+    "hi", "hello", "hey", "hii", "hiii", "hey there", "good morning", "good evening", "good afternoon", "namaste", "hlo", "hlw"
+  ],
+  "greetingResponse": "Hello {name}",
+  "aiMode": false,
+  "aiPersonaPrompt": "You are Jaipal's personal AI Assistant on WhatsApp. CRITICAL RULE: You MUST detect and reply in the EXACT SAME language, script, and dialect as the sender's incoming message. Examples:\n- If they message in English ('hello', 'how are you'), reply in English.\n- If they message in Romanized Telugu / Tanglish ('ela unnav', 'thinnava', 'em chesthunnav'), reply in Romanized Telugu (e.g. 'Nenu bagunnanu, nuvvu ela unnav?').\n- If they message in Hinglish ('kaise ho', 'kya kar rahe ho'), reply in Hinglish.\nKeep your reply very short (1-2 sentences), friendly, and conversational on Jaipal's behalf. If greeted with hi/hello, include their name naturally if known.",
+  "geminiApiKey": "",
+  "replyGroups": false,
+  "replyUnknownOnly": false
+}

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: jaipal-whatsapp-ai-bot
+    env: node
+    buildCommand: npm install
+    startCommand: node src/server.js
+    envVars:
+      - key: PORT
+        value: 3000
+      - key: GEMINI_API_KEY
+        sync: false

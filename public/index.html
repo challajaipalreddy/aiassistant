@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jaipal's WhatsApp AI Assistant & Auto-Reply</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="logo-icon">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
+          </svg>
+        </div>
+        <div>
+          <h1>Jaipal's WhatsApp AI Assistant</h1>
+          <p class="subtitle">Automated WhatsApp Auto-Reply & Gemini AI Smart Responder</p>
+        </div>
+      </div>
+      
+      <div class="header-status">
+        <div id="status-badge" class="badge status-disconnected">
+          <span class="status-dot"></span>
+          <span id="status-text">Disconnected</span>
+        </div>
+        <button id="btn-logout" class="btn btn-outline" style="display: none;">
+          Disconnect WhatsApp
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="dashboard-grid">
+      
+      <!-- Left Column: WhatsApp QR & Connection -->
+      <section class="card qr-card">
+        <div class="card-header">
+          <h2>WhatsApp Connection</h2>
+          <span class="card-icon">📱</span>
+        </div>
+        <div class="card-body center-content">
+          <div id="qr-container" class="qr-box">
+            <div id="qr-spinner" class="spinner"></div>
+            <img id="qr-image" src="" alt="WhatsApp Web QR Code" style="display: none;">
+            <p id="qr-instruction">Connecting to WhatsApp... Please wait.</p>
+          </div>
+
+          <div id="connected-info" class="user-info-box" style="display: none;">
+            <div class="avatar">J</div>
+            <div class="user-details">
+              <h3 id="user-display-name">Jaipal</h3>
+              <p id="user-display-jid">Connected & Active</p>
+            </div>
+            <div class="live-pulse">
+              <span class="pulse-ring"></span>
+              Auto-Reply Active
+            </div>
+          </div>
+
+          <div class="backend-url-box" style="margin-top: 20px; width: 100%; text-align: left;">
+            <label for="input-backend-url" style="font-size: 0.75rem; color: #9ca3af; display: block; margin-bottom: 6px;">🔗 WhatsApp Server URL (for Netlify):</label>
+            <div style="display: flex; gap: 6px;">
+              <input type="text" id="input-backend-url" placeholder="http://localhost:3000" style="flex: 1; padding: 8px 10px; font-size: 0.8rem; background: rgba(15,23,42,0.8); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: #fff; outline: none;">
+              <button id="btn-save-backend-url" class="btn btn-primary" style="padding: 8px 12px; font-size: 0.8rem;">Connect</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Center Column: Auto-Reply Feature Controls -->
+      <section class="card controls-card">
+        <div class="card-header">
+          <h2>Bot Control & Modes</h2>
+          <span class="card-icon">⚡</span>
+        </div>
+        <div class="card-body">
+          
+          <!-- Master Switch -->
+          <div class="toggle-group master-toggle">
+            <div class="toggle-info">
+              <h3>🔴 Master Auto-Reply Switch</h3>
+              <p>Master ON/OFF switch. When OFF, all auto-replies are completely disabled.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-master">
+              <span class="slider round"></span>
+            </label>
+          </div>
+
+          <hr class="divider">
+
+          <!-- Mode 1: Away / Not Available Mode -->
+          <div class="toggle-group">
+            <div class="toggle-info">
+              <h3>"Jaipal Not Available" Away Mode</h3>
+              <p>Automatically reply when you are unavailable or away from WhatsApp.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-away">
+              <span class="slider round"></span>
+            </label>
+          </div>
+
+          <div class="input-group">
+            <label for="input-away-msg">Away Message Text:</label>
+            <textarea id="input-away-msg" rows="3" placeholder="Hello! Jaipal is currently not available right now..."></textarea>
+          </div>
+
+          <hr class="divider">
+
+          <!-- Mode 2: Instant Greetings Reply -->
+          <div class="toggle-group">
+            <div class="toggle-info">
+              <h3>Instant Greetings Auto-Reply</h3>
+              <p>Immediately respond when someone sends "hi", "hello", "hey", etc.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-greeting">
+              <span class="slider round"></span>
+            </label>
+          </div>
+
+          <div class="input-group">
+            <label for="input-greeting-msg">Greeting Reply Text (Use <code>{name}</code> for contact name):</label>
+            <input type="text" id="input-greeting-msg" placeholder="Hello {name}! 👋 Thanks for reaching out to Jaipal. How can I help you today?">
+          </div>
+
+          <hr class="divider">
+
+          <!-- Mode 3: Gemini AI Assistant -->
+          <div class="toggle-group">
+            <div class="toggle-info">
+              <h3>Google Gemini AI Auto-Reply</h3>
+              <p>Use Gemini AI to answer questions smartly on Jaipal's behalf.</p>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-ai">
+              <span class="slider round"></span>
+            </label>
+          </div>
+
+          <div class="input-group">
+            <label for="input-gemini-key">Gemini API Key:</label>
+            <input type="password" id="input-gemini-key" placeholder="Enter Google Gemini API key (optional if set in .env)">
+          </div>
+
+          <div class="input-group">
+            <label for="input-persona-prompt">AI Bot Persona / System Prompt:</label>
+            <textarea id="input-persona-prompt" rows="3" placeholder="You are Jaipal's personal AI Assistant on WhatsApp..."></textarea>
+          </div>
+
+          <!-- Group messages toggle -->
+          <div class="toggle-group compact">
+            <div class="toggle-info">
+              <label for="toggle-groups">Reply to Group Messages</label>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="toggle-groups">
+              <span class="slider round"></span>
+            </label>
+          </div>
+
+          <div class="action-footer">
+            <button id="btn-save-config" class="btn btn-primary">Save Settings & Update Bot</button>
+            <span id="save-status" class="toast-msg"></span>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Right Column: Live WhatsApp Log Stream -->
+      <section class="card logs-card">
+        <div class="card-header">
+          <h2>Live WhatsApp Activity Log</h2>
+          <span class="card-icon">💬</span>
+        </div>
+        <div class="card-body">
+          <div id="logs-feed" class="logs-feed">
+            <div class="log-empty">Waiting for incoming WhatsApp messages...</div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="app-footer">
+      <p>Jaipal WhatsApp AI Chatbot &bull; Built with Baileys WebSocket & Google Gemini AI</p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
