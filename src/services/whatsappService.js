@@ -283,14 +283,30 @@ class MultiUserWhatsAppManager {
     } 
     // Rule 2: Gemini AI Auto-Reply
     else if (config.aiMode) {
-      try {
-        const aiReply = await aiService.generateReply(cleanText, senderDisplayName || pushName, config);
-        if (aiReply) {
-          autoReplyText = aiReply;
-          replySource = 'Gemini AI Assistant';
+      if (!config.geminiApiKey || !config.geminiApiKey.trim()) {
+        this.addLog(userId, {
+          type: 'system',
+          text: '⚠️ AI reply skipped: No Gemini API Key configured for this account.'
+        });
+      } else {
+        try {
+          const aiReply = await aiService.generateReply(cleanText, senderDisplayName || pushName, config);
+          if (aiReply) {
+            autoReplyText = aiReply;
+            replySource = 'Gemini AI Assistant';
+          } else {
+            this.addLog(userId, {
+              type: 'system',
+              text: '⚠️ Gemini AI failed to generate a reply. Check your API key or server console logs.'
+            });
+          }
+        } catch (aiErr) {
+          console.error(`User ${userId} AI error:`, aiErr.message);
+          this.addLog(userId, {
+            type: 'system',
+            text: `⚠️ Gemini AI error: ${aiErr.message}`
+          });
         }
-      } catch (aiErr) {
-        console.error(`User ${userId} AI error:`, aiErr.message);
       }
     }
 

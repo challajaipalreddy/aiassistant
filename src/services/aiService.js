@@ -59,7 +59,7 @@ User Message: "${userMessage}"
 
 Generate a short (1-2 sentences), friendly response on behalf of Jaipal in the sender's language:`;
 
-    const modelsToTry = ['gemini-flash-latest', 'gemini-3.6-flash', 'gemini-pro-latest', 'gemini-3.5-flash'];
+    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-pro-latest'];
 
     if (this.genAI) {
       for (const modelName of modelsToTry) {
@@ -80,7 +80,7 @@ Generate a short (1-2 sentences), friendly response on behalf of Jaipal in the s
 
     // Direct HTTP REST fallback using global fetch
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${apiKey}`, {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -92,6 +92,9 @@ Generate a short (1-2 sentences), friendly response on behalf of Jaipal in the s
         const text = data.candidates[0].content.parts[0].text.trim();
         console.log(`[Gemini REST Success]: "${text}"`);
         return text;
+      }
+      if (data && data.error) {
+        console.error('Gemini REST API error:', data.error.message || JSON.stringify(data.error));
       }
     } catch (fallbackErr) {
       console.error('Gemini REST API fallback error:', fallbackErr.message);
